@@ -1,7 +1,4 @@
-# =============================================================================
-# Stage 1: Composer Dependencies
-# =============================================================================
-FROM composer:2.8 AS composer-build
+FROM composer:2.10.3 AS composer-build
 
 WORKDIR /app
 
@@ -15,18 +12,11 @@ RUN composer install \
     --no-autoloader \
     --prefer-dist \
     --optimize-autoloader
-
-# Copy the rest of the source code
 COPY . .
 
 # Generate optimized autoloader now that the full source is available
 RUN composer dump-autoload --no-dev --optimize
-
-# =============================================================================
-# Stage 2: Node.js Frontend Build
-# =============================================================================
-FROM node:22-alpine AS node-build
-
+FROM node:24-alpine AS node-build
 WORKDIR /app
 
 # Copy Node manifest files first for cache efficiency
@@ -38,21 +28,13 @@ RUN npm ci --ignore-scripts
 COPY . .
 # Pull vendor from previous stage so Vite plugins that read PHP config work
 COPY --from=composer-build /app/vendor ./vendor
-
 RUN npm run build
-
-# =============================================================================
-# Stage 3: Final Production Image
-# =============================================================================
 FROM php:8.5-fpm-alpine AS production
 
 LABEL maintainer="SkripsiTracker <noreply@your-domain.com>"
 LABEL description="SkripsiTracker — Thesis Progress Management System"
 LABEL version="1.0.0"
 
-# ---------------------------------------------------------------------------
-# System Dependencies & PHP Extensions
-# ---------------------------------------------------------------------------
 RUN apk add --no-cache \
     # Runtime utilities
     bash \
@@ -90,26 +72,12 @@ RUN apk add --no-cache \
  # Clean up image layer
  && rm -rf /var/cache/apk/* /tmp/*
 
-# ---------------------------------------------------------------------------
-# PHP Configuration
-# ---------------------------------------------------------------------------
 COPY docker/php/php.ini     /usr/local/etc/php/conf.d/app.ini
 COPY docker/php/opcache.ini /usr/local/etc/php/conf.d/opcache.ini
 COPY docker/php/fpm.conf    /usr/local/etc/php-fpm.d/www.conf
-
-# ---------------------------------------------------------------------------
-# Nginx Configuration
-# ---------------------------------------------------------------------------
 COPY docker/nginx/default.conf /etc/nginx/http.d/default.conf
-
-# ---------------------------------------------------------------------------
-# Supervisor Configuration (manages php-fpm + nginx + queue worker)
-# ---------------------------------------------------------------------------
 COPY docker/supervisor/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
-# ---------------------------------------------------------------------------
-# Application Source
-# ---------------------------------------------------------------------------
 WORKDIR /var/www/html
 
 # Copy application source from earlier stages
@@ -122,15 +90,8 @@ RUN chown -R www-data:www-data /var/www/html \
  && chmod -R 755 storage bootstrap/cache \
  && chmod -R 775 storage/app/public
 
-# ---------------------------------------------------------------------------
-# Container Entrypoint
-# ---------------------------------------------------------------------------
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
-
-# ---------------------------------------------------------------------------
-# Metadata & Health Check
-# ---------------------------------------------------------------------------
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \

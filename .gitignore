@@ -32,10 +32,11 @@ skills-lock.json
 # ignore file
 add_feature_daftar-akun.md
 cookies.txt
-_ide_helper.php
 _ide_helper_models.php
 .phpstorm.meta.php
+_ide_helper.php
 laravel
 
 # Exclude folder
 tests
+docker.zip
